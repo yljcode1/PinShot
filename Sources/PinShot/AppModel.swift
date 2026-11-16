@@ -150,19 +150,19 @@ final class AppModel {
     }
 
     @discardableResult
-    func copyImage(for item: CaptureItem) -> Bool {
+    func copyImage(for item: CaptureItem, to pasteboard: NSPasteboard = .general) -> Bool {
         panelManager.commitEditing(for: item.id)
         guard let outputImage = AnnotationRenderer.render(item: item) else {
             statusMessage = "Copy failed: cannot render annotations"
             return false
         }
-        let copied = copyImageToPasteboard(outputImage)
+        let copied = copyImageToPasteboard(outputImage, to: pasteboard)
         updateCopyStatus(copied, successMessage: "Screenshot copied to clipboard")
         return copied
     }
 
-    func copyAndCloseCapture(_ item: CaptureItem) {
-        guard copyImage(for: item) else { return }
+    func copyAndCloseCapture(_ item: CaptureItem, to pasteboard: NSPasteboard = .general) {
+        guard copyImage(for: item, to: pasteboard) else { return }
         removeCapture(item)
         statusMessage = "图片已复制，当前贴图已关闭"
     }
@@ -303,7 +303,7 @@ final class AppModel {
         panel.allowedContentTypes = [format.contentType]
         panel.nameFieldStringValue = "\(CaptureHistoryFormatter.suggestedFileStem(for: item))\(filenameSuffix).\(format.fileExtension)"
 
-        if panel.runModal() == .OK, let url = panel.url {
+        if panelManager.runFileDialog(panel) == .OK, let url = panel.url {
             do {
                 try imageData.write(to: url)
                 statusMessage = successMessage
@@ -324,7 +324,7 @@ final class AppModel {
         panel.allowedContentTypes = [.plainText]
         panel.nameFieldStringValue = "\(CaptureHistoryFormatter.suggestedFileStem(for: item))-\(kind.title.replacingOccurrences(of: " ", with: "-").lowercased()).txt"
 
-        if panel.runModal() == .OK, let url = panel.url {
+        if panelManager.runFileDialog(panel) == .OK, let url = panel.url {
             do {
                 try text.write(to: url, atomically: true, encoding: .utf8)
                 statusMessage = "\(kind.title) saved"
@@ -351,7 +351,7 @@ final class AppModel {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
 
-        guard panel.runModal() == .OK, let directoryURL = panel.url else {
+        guard panelManager.runFileDialog(panel) == .OK, let directoryURL = panel.url else {
             return
         }
 
@@ -953,8 +953,7 @@ final class AppModel {
     }
 
     @discardableResult
-    private func copyImageToPasteboard(_ image: NSImage) -> Bool {
-        let pasteboard = NSPasteboard.general
+    private func copyImageToPasteboard(_ image: NSImage, to pasteboard: NSPasteboard = .general) -> Bool {
         pasteboard.clearContents()
 
         var didWrite = false

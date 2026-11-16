@@ -2,6 +2,10 @@ import AppKit
 
 @MainActor
 enum AnnotationRenderer {
+    static func arrowHeadLength(lineWidth: CGFloat) -> CGFloat {
+        max(14, lineWidth * 4)
+    }
+
     static func render(item: CaptureItem) -> NSImage? {
         render(item: item, annotations: item.annotations)
     }
@@ -138,7 +142,7 @@ enum AnnotationRenderer {
             path.line(to: endPoint)
 
             let angle = atan2(endPoint.y - startPoint.y, endPoint.x - startPoint.x)
-            let headLength = max(14, annotation.lineWidth * 4)
+            let headLength = arrowHeadLength(lineWidth: annotation.lineWidth)
             path.move(to: endPoint)
             path.line(to: CGPoint(
                 x: endPoint.x - headLength * cos(angle - .pi / 6),

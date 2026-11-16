@@ -5,6 +5,35 @@ import SwiftUI
 final class PinPanelManager {
     private var panels: [UUID: PinPanel] = [:]
     private var hiddenOrder: [UUID]?
+    private var fileDialogDepth = 0
+
+    func runFileDialog(_ dialog: NSSavePanel) -> NSApplication.ModalResponse {
+        fileDialogDepth += 1
+        let visiblePanels = panels.values.filter(\.isVisible)
+        for panel in visiblePanels { panel.orderOut(nil) }
+        defer {
+            fileDialogDepth -= 1
+            if fileDialogDepth == 0 {
+                for panel in visiblePanels where panels.values.contains(where: { $0 === panel }) {
+                    panel.level = .statusBar
+                    if hiddenOrder == nil { panel.orderFrontRegardless() }
+                }
+            }
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        dialog.level = .modalPanel
+        dialog.center()
+        return dialog.runModal()
+    }
+
+    static func withLoweredWindows<T>(_ windows: [NSWindow], body: () throws -> T) rethrows -> T {
+        let levels = windows.map { ($0, $0.level) }
+        for window in windows { window.level = .normal }
+        defer {
+            for (window, level) in levels { window.level = level }
+        }
+        return try body()
+    }
 
     func present(item: CaptureItem, appModel: AppModel) {
         if let panel = panels[item.id],
@@ -26,7 +55,7 @@ final class PinPanelManager {
 
         panel.identifier = NSUserInterfaceItemIdentifier(item.id.uuidString)
         panel.isFloatingPanel = true
-        panel.level = .statusBar
+        panel.level = fileDialogDepth > 0 ? .normal : .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.backgroundColor = .clear
         panel.isOpaque = false

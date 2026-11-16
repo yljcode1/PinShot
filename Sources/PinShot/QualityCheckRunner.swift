@@ -99,9 +99,11 @@ enum QualityCheckRunner {
         let model = AppModel.shared
         let originalCaptures = model.captures
         let originalStatus = model.statusMessage
+        let originalSelection = model.selectedCaptureID
         defer {
             model.captures = originalCaptures
             model.statusMessage = originalStatus
+            model.selectedCaptureID = originalSelection
         }
         let item = CaptureItem(image: fixture.image, cgImage: fixture.cgImage,
                                originalRect: CGRect(x: 0, y: 0, width: 100, height: 100))
@@ -125,6 +127,29 @@ enum QualityCheckRunner {
         model.completeCancelledChooser(for: item)
         CheckSupport.expect(model.statusMessage == "Capture pinned",
                             "Cancelling a chooser preserves the live capture status", failures: &failures)
+        let clipboard = NSPasteboard.withUniqueName()
+        defer { clipboard.releaseGlobally() }
+        if let annotated = CheckSupport.makeAnnotatedCapture() {
+            model.captures = [annotated, item]
+            model.selectedCaptureID = annotated.id
+            let expectedPNG = AnnotationRenderer.render(item: annotated)?.pngData
+            model.copyAndCloseCapture(annotated, to: clipboard)
+            let copied = ClipboardImageReader.read(from: clipboard)?.cgImage
+            CheckSupport.expect(copied?.width == annotated.cgImage.width
+                                && copied?.height == annotated.cgImage.height,
+                                "Copy and close writes a readable image at original resolution",
+                                failures: &failures)
+            CheckSupport.expect(expectedPNG != nil && clipboard.data(forType: .png) == expectedPNG,
+                                "Copied PNG preserves the rendered annotations", failures: &failures)
+            CheckSupport.expect(model.captures.count == 1 && model.captures.first === item,
+                                "Successful copy closes only the copied capture", failures: &failures)
+        }
+        let invalid = CaptureItem(image: NSImage(size: .zero), cgImage: fixture.cgImage,
+                                  originalRect: .zero)
+        model.captures = [invalid, item]
+        model.copyAndCloseCapture(invalid, to: clipboard)
+        CheckSupport.expect(model.captures.contains(where: { $0 === invalid }),
+                            "Failed image rendering preserves the capture", failures: &failures)
         let manager = PinPanelManager()
         CheckSupport.expect(manager.captureID(forWindowIdentifier: nil) == nil
                             && manager.captureID(forWindowIdentifier: UUID().uuidString) == nil,
@@ -132,6 +157,21 @@ enum QualityCheckRunner {
     }
 
     private static func runUnitChecks(failures: inout [String]) {
+        let dialogTestWindow = NSPanel(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+        dialogTestWindow.level = .statusBar
+        let dialogResult = PinPanelManager.withLoweredWindows([dialogTestWindow]) {
+            dialogTestWindow.level == .normal
+        }
+        CheckSupport.expect(dialogResult && dialogTestWindow.level == .statusBar,
+                            "File dialog lowers pins and restores their level", failures: &failures)
+        enum DialogCheckError: Error { case cancelled }
+        do {
+            try PinPanelManager.withLoweredWindows([dialogTestWindow]) { throw DialogCheckError.cancelled }
+        } catch {}
+        CheckSupport.expect(dialogTestWindow.level == .statusBar,
+                            "File dialog restores pins after failure", failures: &failures)
+        CheckSupport.expect(AnnotationEditingChecks.run(), "Annotation editing regression checks pass",
+                            failures: &failures)
         let primaryTop: CGFloat = 900
         for rect in [
             CGRect(x: -1600, y: 100, width: 300, height: 200),

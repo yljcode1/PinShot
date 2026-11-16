@@ -1,7 +1,24 @@
 import AppKit
 import Darwin
+import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var managementWindow: NSWindow?
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if managementWindow == nil {
+            let controller = NSHostingController(rootView: ContentView(appModel: AppModel.shared))
+            let window = NSWindow(contentViewController: controller)
+            window.title = "PinShot"
+            window.styleMask = [.titled, .closable, .miniaturizable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            managementWindow = window
+        }
+        managementWindow?.makeKeyAndOrderFront(nil)
+        sender.activate(ignoringOtherApps: true)
+        return false
+    }
     func applicationDidFinishLaunching(_ notification: Notification) {
         if CommandLine.arguments.contains("--lifecycle-check") {
             DispatchQueue.global().asyncAfter(deadline: .now() + 30) {
