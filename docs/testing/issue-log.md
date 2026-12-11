@@ -233,3 +233,9 @@
 - 安装到 /Applications/PinShot.app，版本 0.4.2，构建 25。与原安装使用相同的 Apple Development 身份，签名校验通过。候选包和安装后可执行文件的 SHA-256 相同，均为 a1561c1b0bdbc0f2a1e12cf67370df22ed72d71543bccb50884289b7b2e6929a。构建 21 已压缩备份并校验，可解压后恢复。
 - 安装版 --all-checks 通过。第一次 --scroll-window-check 的普通选区和延迟收尾通过，大选区首步期望 2404px，实际 2212px。紧接着按相同入口重跑两轮，普通选区 640→1184px，大选区 2212→2692px，回看去重、完成和取消均通过。已从应用程序目录正常启动一个实例。
 - 状态：大选区首步偶发停滞待定位，不能认定已修复。窗口测试使用生成的页面和 AppKit 事件，未覆盖物理快捷键、真实桌面云连续快滚、第三方应用拖出接收或系统翻译质量。独立复核未发现阻断项，采集中途系统取帧报错可能丢弃本次未完成预览，属未复现风险。
+
+## PS-20261211-06：Xcode 16.4 编译滚动截图失败
+
+- P1。提交 28bdd88 在本地 Swift 6.3.3 通过，GitHub 的 [分支检查](https://github.com/yljcode1/PinShot/actions/runs/48726452057) 和 [PR 检查](https://github.com/yljcode1/PinShot/actions/runs/48726456712) 均在 Xcode 16.4、macOS 15.5 SDK 编译失败。旧 SDK 的 SCShareableContent 未声明 Sendable。
+- 处理：仅为 ScreenshotService 引入的 ScreenCaptureKit 启用框架并发兼容，保留主线程串行访问和现有窗口筛选逻辑。回归由仓库原有 macOS 15 的 Debug、Release 编译和全套检查覆盖，不修改 CI 通过条件。
+- 本地修复后统一检查通过，日志 .build/validation/20261211-141427-29948/。修复前后本机 Release 可执行文件的 SHA-256 一致，安装包与本机 Release 的代码段校验值一致。旧 SDK 验证以本提交对应的 GitHub Actions 结果为准。
