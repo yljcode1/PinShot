@@ -102,8 +102,19 @@ enum AcceptanceCheckRunner {
                 failures.append("Could not create file promise fixture")
                 return
             }
-            let delegate = PinPNGFilePromiseDelegate(pngData: data, fileName: "original.png")
-            let provider = NSFilePromiseProvider(fileType: "public.png", delegate: delegate)
+            let provider = PinImageFilePromiseProvider(
+                fileType: "public.png",
+                delegate: PinPNGFilePromiseDelegate(pngData: data, fileName: "original.png"),
+                pngData: data,
+                tiffData: nil
+            )
+            guard let delegate = provider.delegate as? PinPNGFilePromiseDelegate else {
+                failures.append("File promise lost its delegate before the receiver requested the PNG.")
+                return
+            }
+            CheckSupport.expect(delegate.operationQueue(for: provider) !== OperationQueue.main,
+                                "File promise schedules writes off the main queue",
+                                failures: &failures)
             // The receiver may rename the file to avoid a destination collision.
             let destination = directory.appendingPathComponent("original 2.png")
             delegate.filePromiseProvider(provider, writePromiseTo: destination) { _ in }

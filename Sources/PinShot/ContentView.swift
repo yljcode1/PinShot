@@ -223,6 +223,10 @@ private struct MenuQuickActionsView: View {
                     .help("Capture an area and send it straight to the clipboard")
                 }
 
+                QuickActionButton(title: "滚动截图", systemImage: "scroll", tint: .teal) {
+                    Task { await appModel.captureScrolling() }
+                }
+
                 HStack(spacing: 12) {
                     QuickActionButton(
                         title: "Reopen Latest",

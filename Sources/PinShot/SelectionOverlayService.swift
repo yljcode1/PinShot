@@ -5,6 +5,7 @@ enum SelectionOverlayAction {
     case quickEdit
     case pin
     case copy
+    case scrolling
 }
 
 @MainActor
@@ -217,6 +218,8 @@ private final class CaptureActionChooserView: NSView {
         super.keyDown(with: event)
     }
 
+    @objc private func scrollingTapped() { onAction(.scrolling) }
+
     private func setupView() {
         containerView.material = .hudWindow
         containerView.blendingMode = .withinWindow
@@ -268,6 +271,12 @@ private final class CaptureActionChooserView: NSView {
         stackView.addArrangedSubview(quickEditButton)
         stackView.addArrangedSubview(pinButton)
         stackView.addArrangedSubview(copyButton)
+        let scrollingButton = SelectionActionButton()
+        configureActionButton(
+            scrollingButton, title: "滚动截图", symbolName: "scroll", theme: .pin,
+            toolTip: "滚动选区，拼成长图", action: #selector(scrollingTapped)
+        )
+        stackView.addArrangedSubview(scrollingButton)
 
         containerView.addSubview(stackView)
         addSubview(containerView)
@@ -286,6 +295,8 @@ private final class CaptureActionChooserView: NSView {
             quickEditButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 108),
             pinButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 96),
             copyButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 96),
+            scrollingButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 108),
+            scrollingButton.heightAnchor.constraint(equalToConstant: 40),
             quickEditButton.heightAnchor.constraint(equalToConstant: 40),
             pinButton.heightAnchor.constraint(equalToConstant: 40),
             copyButton.heightAnchor.constraint(equalToConstant: 40)

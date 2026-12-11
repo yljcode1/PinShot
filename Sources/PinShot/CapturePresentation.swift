@@ -231,7 +231,7 @@ enum CapturePlacementResolver {
 }
 
 enum CaptureChooserLayout {
-    static let panelSize = CGSize(width: 372, height: 74)
+    static let panelSize = CGSize(width: 490, height: 74)
     private static let margin: CGFloat = 14
     private static let verticalSpacing: CGFloat = 18
 

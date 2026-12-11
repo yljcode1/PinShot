@@ -157,6 +157,46 @@ enum QualityCheckRunner {
     }
 
     private static func runUnitChecks(failures: inout [String]) {
+        ScrollDirectionChecks.run(failures: &failures)
+        let numberedRows = (0..<90).map(UInt64.init)
+        let repeatingRows = (0..<110).map { UInt64($0 % 60) }
+        CheckSupport.expect(ScrollStrip.shift(Array(repeatingRows.prefix(100)),
+                                             Array(repeatingRows.suffix(100)), fallback: { 50 }) == nil,
+                            "Ambiguous repeated rows cannot select the opposite direction", failures: &failures)
+        let blank = Array(repeating: UInt64(0), count: 25)
+        CheckSupport.expect(ScrollStrip.shift(Array(numberedRows[1...75]) + blank,
+                                             blank + (101...175).map(UInt64.init)) == nil,
+                            "Blank trailing rows alone are never a scroll anchor", failures: &failures)
+        var changedRows = Array(numberedRows[20..<80])
+        changedRows[0] = 110
+        changedRows[13] = 120
+        CheckSupport.expect(ScrollStrip.shift(Array(numberedRows[0..<60]), changedRows) == 20,
+                            "A few changed rows do not block scrolling capture", failures: &failures)
+        CheckSupport.expect(ScrollStrip.shift(Array(repeating: 1, count: 60),
+                                             Array(repeating: 1, count: 59) + [2]) == nil,
+                            "A blank overlap alone cannot establish the scroll distance", failures: &failures)
+        do {
+            let pixels = Data((0..<90).flatMap { Array(repeating: UInt8($0 * 2), count: 96) })
+            guard let provider = CGDataProvider(data: pixels as CFData),
+                  let page = CGImage(width: 96, height: 90, bitsPerComponent: 8, bitsPerPixel: 8,
+                                     bytesPerRow: 96, space: CGColorSpaceCreateDeviceGray(),
+                                     bitmapInfo: [], provider: provider, decode: nil,
+                                     shouldInterpolate: false, intent: .defaultIntent),
+                  let first = page.cropping(to: CGRect(x: 0, y: 0, width: 96, height: 60)),
+                  let second = page.cropping(to: CGRect(x: 0, y: 30, width: 96, height: 60)) else {
+                throw ScreenshotError.imageLoadFailed
+            }
+            var strips = try ScrollStrip(first)
+            let accepted = try strips.append(second)
+            let actual = try strips.image()
+            let reference = try ScrollStrip(page).image()
+            CheckSupport.expect(accepted && actual.height == 90 && actual.dataProvider?.data as Data? == reference.dataProvider?.data as Data?,
+                                "Stitched pixels match every source row in original order", failures: &failures)
+        } catch { failures.append("Scrolling pixel fixture failed: " + error.localizedDescription) }
+        CheckSupport.expect(ScrollStrip.shift(Array(numberedRows[0..<60]), Array(numberedRows[20..<80])) == 20,
+                            "Scrolling capture aligns consecutive numbered rows", failures: &failures)
+        CheckSupport.expect(ScrollStrip.shift(Array(numberedRows[0..<40]), Array(numberedRows[50..<90])) == nil,
+                            "Scrolling capture rejects a gap", failures: &failures)
         let dialogTestWindow = NSPanel(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
         dialogTestWindow.level = .statusBar
         let dialogResult = PinPanelManager.withLoweredWindows([dialogTestWindow]) {

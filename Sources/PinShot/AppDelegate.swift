@@ -20,6 +20,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if CommandLine.arguments.contains("--scroll-window-check") {
+            Task { @MainActor in
+                Darwin.exit(await ScrollWindowCheck.run() ? 0 : 1)
+            }
+            return
+        }
         if CommandLine.arguments.contains("--lifecycle-check") {
             DispatchQueue.global().asyncAfter(deadline: .now() + 30) {
                 print("Lifecycle checks exceeded 30 seconds")

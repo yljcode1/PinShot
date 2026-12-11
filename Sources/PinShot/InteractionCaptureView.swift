@@ -49,7 +49,6 @@ final class InteractionNSView: NSView, NSDraggingSource {
     private var mouseDownWindowOrigin: CGPoint?
     private var didDragWindow = false
     private var dragMode: DragMode = .undecided
-    private var filePromiseDelegate: PinPNGFilePromiseDelegate?
 
     private enum DragMode {
         case undecided
@@ -148,15 +147,12 @@ final class InteractionNSView: NSView, NSDraggingSource {
         endedAt screenPoint: NSPoint,
         operation: NSDragOperation
     ) {
-        filePromiseDelegate = nil
         onExternalDragStateChange?(false)
     }
 
     private func beginExternalImageDrag(with event: NSEvent) {
         guard let payload = dragPayload?() else {
             NSSound.beep()
-            dragMode = .undecided
-            didDragWindow = false
             return
         }
 
@@ -184,7 +180,6 @@ final class InteractionNSView: NSView, NSDraggingSource {
             contents: preview
         )
 
-        filePromiseDelegate = promiseDelegate
         onExternalDragStateChange?(true)
 
         let session = beginDraggingSession(
@@ -201,7 +196,10 @@ final class InteractionNSView: NSView, NSDraggingSource {
 /// consumers (web upload areas, editors) and promised-file consumers (Finder,
 /// shelf apps). Keeping these representations on one item prevents duplicate
 /// images in destinations that understand both.
-private final class PinImageFilePromiseProvider: NSFilePromiseProvider {
+final class PinImageFilePromiseProvider: NSFilePromiseProvider {
+    // AppKit's delegate reference is weak. Keep it alive with the promise,
+    // even when the receiver requests the file after the drag ends.
+    private let promiseDelegate: NSFilePromiseProviderDelegate
     private let pngData: Data
     private let tiffData: Data?
 
@@ -211,9 +209,12 @@ private final class PinImageFilePromiseProvider: NSFilePromiseProvider {
         pngData: Data,
         tiffData: Data?
     ) {
+        self.promiseDelegate = delegate
         self.pngData = pngData
         self.tiffData = tiffData
-        super.init(fileType: fileType, delegate: delegate)
+        super.init()
+        self.fileType = fileType
+        self.delegate = delegate
     }
 
     required init?(coder: NSCoder) {
@@ -246,6 +247,16 @@ private final class PinImageFilePromiseProvider: NSFilePromiseProvider {
 }
 
 final class PinPNGFilePromiseDelegate: NSObject, NSFilePromiseProviderDelegate {
+    private static let writeQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "PinShot PNG file promises"
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+
+    func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue {
+        Self.writeQueue
+    }
     private let pngData: Data
     private let fileName: String
 

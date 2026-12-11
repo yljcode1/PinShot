@@ -843,6 +843,8 @@ final class AppModel {
             updatePresentedSelection(item, showToolbar: false, status: "Capture pinned")
         case .copy:
             copyImage(for: item)
+        case .scrolling:
+            break
         }
     }
 
@@ -902,14 +904,22 @@ final class AppModel {
         }
     }
 
-    private func performCapture(mode: CaptureMode) async {
+    func captureScrolling() async {
+        await performCapture(mode: .pin, scrolling: true)
+    }
+
+    private func performCapture(mode: CaptureMode, scrolling: Bool = false) async {
         let requestID = UUID()
+        var isScrolling = scrolling
         captureRequestID = requestID
         actionChooserService.cancel()
         statusMessage = mode.initialStatus
 
         do {
-            guard let capture = try await screenshotService.captureUserSelection() else {
+            let selection = scrolling
+                ? try await screenshotService.captureScrolling(isCurrent: { self.captureRequestID == requestID })
+                : try await screenshotService.captureUserSelection()
+            guard let capture = selection else {
                 guard captureRequestID == requestID else { return }
                 statusMessage = mode.cancelStatus
                 return
@@ -939,7 +949,23 @@ final class AppModel {
 
                 guard captureRequestID == requestID,
                       captures.contains(where: { $0 === item }) else { return }
-                handlePresentedSelectionAction(action, for: item)
+                if action == .scrolling {
+                    isScrolling = true
+                    removeCapture(item)
+                    statusMessage = "正在滚动截图"
+                    let result = try await screenshotService.captureScrolling(from: capture) {
+                        self.captureRequestID == requestID
+                    }
+                    guard captureRequestID == requestID else { return }
+                    if let result {
+                        stageSelectionAsPin(result)
+                        statusMessage = "长截图已贴图"
+                    } else {
+                        statusMessage = "已取消滚动截图"
+                    }
+                } else {
+                    handlePresentedSelectionAction(action, for: item)
+                }
             case .pin:
                 _ = stageSelectionAsPin(capture)
                 statusMessage = "Recognizing text and preparing annotations"
@@ -949,6 +975,13 @@ final class AppModel {
         } catch {
             guard captureRequestID == requestID else { return }
             statusMessage = "\(mode.failurePrefix) failed: \(error.localizedDescription)"
+            if isScrolling {
+                let alert = NSAlert()
+                alert.messageText = "滚动截图失败"
+                alert.informativeText = error.localizedDescription
+                alert.window.level = .statusBar
+                alert.runModal()
+            }
         }
     }
 
