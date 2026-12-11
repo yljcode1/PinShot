@@ -2,13 +2,17 @@ import AppKit
 
 @MainActor
 enum AnnotationRenderer {
+    static func arrowHeadLength(lineWidth: CGFloat) -> CGFloat {
+        max(14, lineWidth * 4)
+    }
+
     static func render(item: CaptureItem) -> NSImage? {
         render(item: item, annotations: item.annotations)
     }
 
     static func render(item: CaptureItem, annotations: [ImageAnnotation]) -> NSImage? {
         guard let bitmap = renderBitmap(item: item, annotations: annotations) else {
-            return item.image
+            return nil
         }
 
         let rendered = NSImage(size: item.image.size)
@@ -119,7 +123,7 @@ enum AnnotationRenderer {
                 let nsImage = NSImage(cgImage: mosaicImage, size: frame.size)
                 nsImage.draw(in: frame)
             } else {
-                color.withAlphaComponent(0.25).setFill()
+                NSColor.black.setFill()
                 NSBezierPath(rect: frame).fill()
             }
             let border = NSBezierPath(rect: frame)
@@ -138,7 +142,7 @@ enum AnnotationRenderer {
             path.line(to: endPoint)
 
             let angle = atan2(endPoint.y - startPoint.y, endPoint.x - startPoint.x)
-            let headLength = max(14, annotation.lineWidth * 4)
+            let headLength = arrowHeadLength(lineWidth: annotation.lineWidth)
             path.move(to: endPoint)
             path.line(to: CGPoint(
                 x: endPoint.x - headLength * cos(angle - .pi / 6),

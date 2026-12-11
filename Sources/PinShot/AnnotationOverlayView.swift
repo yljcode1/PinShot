@@ -734,7 +734,7 @@ final class AnnotationDrawingView: NSView, NSTextFieldDelegate {
 
     private func draw(annotation: ImageAnnotation, in context: CGContext, bounds: CGRect) {
         context.setStrokeColor(annotation.color.nsColor.cgColor)
-        context.setLineWidth(annotation.lineWidth)
+        context.setLineWidth(annotation.lineWidth * annotationScale)
         context.setLineCap(.round)
         context.setLineJoin(.round)
 
@@ -773,7 +773,7 @@ final class AnnotationDrawingView: NSView, NSTextFieldDelegate {
                 drewMosaic = true
             }
             if !drewMosaic {
-                context.setFillColor(NSColor.black.withAlphaComponent(0.25).cgColor)
+                context.setFillColor(NSColor.black.cgColor)
                 context.fill(frame)
             }
             context.setStrokeColor(NSColor.white.withAlphaComponent(0.9).cgColor)
@@ -830,7 +830,7 @@ final class AnnotationDrawingView: NSView, NSTextFieldDelegate {
 
     private func addArrowHead(to context: CGContext, start: CGPoint, end: CGPoint, lineWidth: CGFloat) {
         let angle = atan2(end.y - start.y, end.x - start.x)
-        let headLength = max(10, lineWidth * 4)
+        let headLength = AnnotationRenderer.arrowHeadLength(lineWidth: lineWidth) * annotationScale
         let left = CGPoint(
             x: end.x - headLength * cos(angle - .pi / 6),
             y: end.y - headLength * sin(angle - .pi / 6)
@@ -1172,10 +1172,18 @@ final class AnnotationDrawingView: NSView, NSTextFieldDelegate {
         activeResizeHandle?.removeFromSuperview()
         defer { isFinishingTextEditing = false }
 
-        guard commit, !content.isEmpty else {
-            if !commit {
-                selectedTextAnnotationID = editingAnnotationID
+        guard commit else {
+            selectedTextAnnotationID = editingAnnotationID
+            needsDisplay = true
+            return
+        }
+
+        guard !content.isEmpty else {
+            if let editingAnnotationID {
+                annotations.removeAll { $0.id == editingAnnotationID }
+                onDeleteAnnotation?(editingAnnotationID)
             }
+            clearTextSelection()
             needsDisplay = true
             return
         }
