@@ -15,6 +15,8 @@ final class SmartSelectionOverlayService {
         )
         // The initializer uses screen-relative coordinates; set the global frame explicitly.
         panel.setFrame(frame, display: false)
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.hidesOnDeactivate = false
         return panel
     }
 
@@ -69,6 +71,7 @@ private final class SmartSelectionSession {
             view.onAcceptCandidate = { [weak self] in self?.complete(self?.activeRect) }
 
             panel.contentView = view
+            panel.makeFirstResponder(view)
             panel.level = .screenSaver
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             panel.backgroundColor = .clear
@@ -80,7 +83,7 @@ private final class SmartSelectionSession {
             panel.orderFrontRegardless()
         }
 
-        NSApp.activate(ignoringOtherApps: true)
+        // Keep the source app active so opening the selector does not dismiss its popovers.
         let mouse = NSEvent.mouseLocation
         (panels.first { $0.frame.contains(mouse) } ?? panels.first)?.makeKeyAndOrderFront(nil)
         updateHover(at: mouse, smartSelectionEnabled: false)

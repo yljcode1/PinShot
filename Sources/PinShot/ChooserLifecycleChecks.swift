@@ -14,6 +14,10 @@ enum ChooserLifecycleChecks {
         }
         let firstWindows = visibleChoosers()
         CheckSupport.expect(!firstWindows.isEmpty, "Real chooser window is visible", failures: &failures)
+        CheckSupport.expect(firstWindows.allSatisfy { window in
+            guard let panel = window as? NSPanel else { return false }
+            return panel.styleMask.contains(.nonactivatingPanel) && panel.becomesKeyOnlyIfNeeded
+        }, "Chooser panels accept input without activating PinShot", failures: &failures)
 
         let second = Task {
             first.cancel()

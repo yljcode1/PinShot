@@ -163,6 +163,46 @@ enum QualityCheckRunner {
         CheckSupport.expect(ScrollStrip.shift(Array(repeatingRows.prefix(100)),
                                              Array(repeatingRows.suffix(100)), fallback: { 50 }) == nil,
                             "Ambiguous repeated rows cannot select the opposite direction", failures: &failures)
+        let oldPage = (0..<100).map(UInt64.init)
+        var nextPage = Array(oldPage[20..<95]) + oldPage[0..<25]
+        nextPage[37] = 999
+        CheckSupport.expect(ScrollStrip.shift(oldPage, nextPage) == 20 &&
+                            ScrollStrip.shift(nextPage, oldPage) == -20,
+                            "A short exact repeat cannot outweigh a longer verified overlap", failures: &failures)
+        var sparsePage = Array(repeating: UInt64(0), count: 100)
+        sparsePage.replaceSubrange(31..<39, with: (1...8).map(UInt64.init))
+        sparsePage[80] = 100
+        var sparseNext = Array(sparsePage.suffix(25)) + Array(repeating: UInt64(0), count: 75)
+        sparseNext.replaceSubrange(41..<49, with: (1...8).map(UInt64.init))
+        sparseNext[60] = 200
+        sparseNext[90] = 100
+        CheckSupport.expect(ScrollStrip.shift(sparsePage, sparseNext) == nil &&
+                            ScrollStrip.shift(sparseNext, sparsePage) == nil,
+                            "Matching blank rows cannot resolve conflicting scroll directions", failures: &failures)
+        do {
+            func sparseFrame(_ rows: [UInt64]) throws -> CGImage {
+                let width = 192
+                let data = Data(rows.flatMap { row in
+                    Array(repeating: UInt8((1...8).contains(row) ? row + 63 : row), count: width)
+                })
+                guard let provider = CGDataProvider(data: data as CFData),
+                      let image = CGImage(width: width, height: rows.count, bitsPerComponent: 8, bitsPerPixel: 8,
+                                         bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                                         bitmapInfo: [], provider: provider, decode: nil,
+                                         shouldInterpolate: false, intent: .defaultIntent) else {
+                    throw ScreenshotError.imageLoadFailed
+                }
+                return image
+            }
+            let first = try sparseFrame(sparsePage)
+            let second = try sparseFrame(sparseNext)
+            var strip = try ScrollStrip(first)
+            let accepted = try strip.append(second)
+            CheckSupport.expect(!accepted && strip.height == first.height,
+                                "Fallback bands cannot override ambiguous full-frame movement", failures: &failures)
+        } catch {
+            failures.append("Sparse scroll fixture failed: " + error.localizedDescription)
+        }
         let blank = Array(repeating: UInt64(0), count: 25)
         CheckSupport.expect(ScrollStrip.shift(Array(numberedRows[1...75]) + blank,
                                              blank + (101...175).map(UInt64.init)) == nil,

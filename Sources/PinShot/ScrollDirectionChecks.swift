@@ -16,6 +16,15 @@ enum ScrollDirectionChecks {
             }
             page.unlockFocus()
             guard let source = page.cgImage else { throw ScreenshotError.imageLoadFailed }
+            for (width, expectedHeight) in [(1_000, 48_000), (1_920, 37_500), (2_560, 28_125)] {
+                guard let context = CGContext(data: nil, width: width, height: 64, bitsPerComponent: 8,
+                                              bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0),
+                      let image = context.makeImage() else { throw ScreenshotError.imageLoadFailed }
+                let strip = try ScrollStrip(image)
+                CheckSupport.expect(strip.height + strip.remainingHeight == expectedHeight,
+                                    "Long capture at \(width) px wide stops at \(expectedHeight) px",
+                                    failures: &failures)
+            }
             func slice(_ y: Int, _ height: Int = 320, quality: Double? = nil) throws -> CGImage {
                 guard let part = source.cropping(to: CGRect(x: 0, y: y, width: source.width, height: height))
                 else { throw ScreenshotError.imageLoadFailed }

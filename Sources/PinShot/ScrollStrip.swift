@@ -23,33 +23,53 @@ struct ScrollStrip {
     private let width: Int
     private(set) var height: Int
 
-    init(_ first: CGImage, maximumHeight: Int = 32_000) throws {
+    init(_ first: CGImage, maximumHeight: Int = 48_000) throws {
         sample = try ScrollSample(first)
         pieces = [first]
         width = first.width
         height = first.height
-        heightLimit = min(maximumHeight, 48_000_000 / first.width)
+        // Limit the full-size bitmap as well as its dimensions. Finishing and
+        // exporting a capture can hold more than one copy of the image in memory.
+        heightLimit = min(maximumHeight, 72_000_000 / first.width)
     }
 
     static func shift(_ old: [UInt64], _ next: [UInt64], fallback: () -> Int? = { nil }) -> Int? {
-        guard old.count == next.count else { return nil }
-        if old == next { return 0 }
+        match(old, next, fallback: fallback).distance
+    }
+
+    private enum Match {
+        case offset(Int)
+        case noMatch
+        case ambiguous
+
+        var distance: Int? {
+            if case let .offset(distance) = self { return distance }
+            return nil
+        }
+    }
+
+    private static func match(_ old: [UInt64], _ next: [UInt64], fallback: () -> Int?) -> Match {
+        guard old.count == next.count else { return .noMatch }
+        if old == next { return .offset(0) }
         let minimum = max(12, old.count / 4)
-        guard old.count > minimum else { return nil }
+        guard old.count > minimum else { return .noMatch }
         var found: Int?
         for (from, to, direction) in [(old, next, 1), (next, old, -1)] {
             for d in 1...(old.count-minimum) where from[d] == to[0] {
                 let overlap = from[d...]
                 guard overlap.elementsEqual(to.prefix(overlap.count)),
                       overlap.contains(where: { $0 != to[0] }) else { continue }
-                guard found == nil else { return nil }
+                guard found == nil else { return .ambiguous }
                 found = d * direction
             }
         }
-        if let found { return found }
-
         // A blinking caret or hover highlight can invalidate an exact overlap.
-        // Let distinct lines vote for the displacement, then verify the whole overlap.
+        // Check whether distinct lines support a longer overlap even when a
+        // shorter, repeated section matched exactly.
+        func exactOrFallback() -> Match {
+            if let distance = found ?? fallback() { return .offset(distance) }
+            return .noMatch
+        }
         var positions: [UInt64: Int] = [:]
         for (index, row) in old.enumerated() {
             positions[row] = positions[row] == nil ? index : -1
@@ -61,11 +81,21 @@ struct ScrollStrip {
         }
         guard let best = votes.max(by: { $0.value < $1.value }),
               abs(best.key) <= old.count - minimum, best.value >= 8,
-              !votes.contains(where: { $0.key != best.key && $0.value * 2 >= best.value }) else { return fallback() }
+              !votes.contains(where: { $0.key != best.key && $0.value * 2 >= best.value }) else {
+            return exactOrFallback()
+        }
         let from = old.dropFirst(max(0, best.key))
         let to = next.dropFirst(max(0, -best.key))
         let matches = zip(from, to).reduce(0) { $0 + ($1.0 == $1.1 ? 1 : 0) }
-        return matches * 100 >= min(from.count, to.count) * 85 ? best.key : fallback()
+        guard matches * 100 >= min(from.count, to.count) * 85 else { return exactOrFallback() }
+        if let found, found != best.key {
+            if old.count - abs(found) >= matches { return .offset(found) }
+            // Repeated background rows count toward image agreement but cannot
+            // establish motion. Require distinct evidence across the overlap
+            // before replacing an exact match with a competing offset.
+            guard best.value * 4 >= matches else { return .ambiguous }
+        }
+        return .offset(best.key)
     }
 
     mutating func append(_ frame: CGImage) throws -> Bool {
@@ -155,8 +185,8 @@ struct ScrollStrip {
             }
         }
 
-        private func match(_ other: ScrollSample) -> Int? {
-            ScrollStrip.shift(rows, other.rows) { approximateOffset(to: other) }
+        private func match(_ other: ScrollSample) -> Match {
+            ScrollStrip.match(rows, other.rows) { approximateOffset(to: other) }
         }
 
         // Search near the middle of the overlap, away from sticky toolbars.
@@ -189,12 +219,14 @@ struct ScrollStrip {
         func offset(to other: ScrollSample) throws -> Int? {
             if rows == other.rows { return 0 }
             let whole = match(other)
-            if let whole, whole != 0 { return whole }
+            // A cropped band can omit one of the conflicting candidates.
+            if case .ambiguous = whole { return nil }
+            if let distance = whole.distance, distance != 0 { return distance }
 
             // Resample each band at full signature density. Thin glyphs in a
             // remote session can disappear when sampling the entire desktop.
             let h = image.height, w = image.width
-            guard h >= 80, w >= 96 else { return whole }
+            guard h >= 80, w >= 96 else { return whole.distance }
             var movements = [Int]()
             var regions = Set<Int>()
             for (index, x) in [2, 18, 34, 50, 66, 82].enumerated() {
@@ -205,14 +237,16 @@ struct ScrollStrip {
                     guard let a = image.cropping(to: rect), let b = other.image.cropping(to: rect) else { continue }
                     let old = try ScrollSample(a), new = try ScrollSample(b)
                     if old.rows == new.rows { break }
-                    guard let distance = old.match(new), distance != 0,
+                    let band = old.match(new)
+                    if case .ambiguous = band { break }
+                    guard let distance = band.distance, distance != 0,
                           old.confirms(distance, to: new) else { continue }
                     movements.append(distance)
                     regions.insert(index / 2)
                     break
                 }
             }
-            guard let distance = movements.first else { return whole }
+            guard let distance = movements.first else { return whole.distance }
             guard regions.count >= 2, movements.allSatisfy({ $0 == distance }) else { return nil }
             return distance
         }

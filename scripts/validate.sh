@@ -9,6 +9,13 @@ printf 'Validation logs: %s\n' "$LOG_DIR"
 
 git -c core.fsmonitor=false diff --check 2>&1 | tee "$LOG_DIR/worktree-diff.log"
 git -c core.fsmonitor=false diff --cached --check 2>&1 | tee "$LOG_DIR/staged-diff.log"
+if git -c core.fsmonitor=false grep -n -E '(NSApp|NSApplication\.shared)\.activate[[:space:]]*\(' -- \
+    Sources/PinShot/SmartSelectionOverlay.swift Sources/PinShot/SelectionOverlayService.swift; then
+    printf 'Capture overlays must not activate PinShot. Doing so can dismiss the source app’s popovers.\n' >&2
+    exit 1
+elif [[ $? -ne 1 ]]; then
+    exit 1
+fi
 if [[ -n "${PINSHOT_DIFF_BASE:-}" ]]; then
     git -c core.fsmonitor=false diff --check "$PINSHOT_DIFF_BASE" HEAD 2>&1 | tee "$LOG_DIR/committed-diff.log"
 fi
