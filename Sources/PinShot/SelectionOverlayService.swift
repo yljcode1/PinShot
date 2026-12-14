@@ -87,6 +87,7 @@ final class CaptureActionChooserService {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
+        panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false
 
         let chooserView = CaptureActionChooserView(
@@ -105,7 +106,6 @@ final class CaptureActionChooserService {
 
         panel.orderFrontRegardless()
         panel.makeKey()
-        NSApp.activate(ignoringOtherApps: true)
         installEventMonitors()
     }
 

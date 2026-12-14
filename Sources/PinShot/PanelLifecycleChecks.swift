@@ -18,6 +18,9 @@ enum PanelLifecycleChecks {
             let overlay = SmartSelectionOverlayService.makePanel(frame: attachedScreen.frame, screen: attachedScreen)
             overlay.isReleasedWhenClosed = false
             expect(overlay.frame == attachedScreen.frame, "overlay matches each attached display")
+            expect(overlay.styleMask.contains(.nonactivatingPanel) && overlay.becomesKeyOnlyIfNeeded,
+                   "the selection panel can accept input without activating PinShot")
+            expect(!overlay.hidesOnDeactivate, "the selection panel remains visible while PinShot is inactive")
             overlay.close()
         }
         for frame in [
